@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from flagman import __version__
 from flagman.aur import AurClient, AurError
@@ -47,6 +48,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="report packages that would be flagged without changing the AUR",
     )
+    parser.add_argument(
+        "--packages-file",
+        type=Path,
+        default=PACKAGES_FILE,
+        help="path to the package list file (default: packages.txt)",
+    )
+    parser.add_argument(
+        "--exceptions-file",
+        type=Path,
+        default=EXCEPTIONS_FILE,
+        help="path to the exclusion list file (default: exceptions.txt if present)",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser.parse_args(argv)
 
@@ -69,7 +82,7 @@ def _authenticate(client: AurClient) -> bool:
         logger.error("AUR login failed: %s", exc)
         return False
 
-    logger.info("Authenticated with the AUR as %s.", username)
+    logger.info("Authenticated with the AUR.")
     return True
 
 
@@ -82,11 +95,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.info("Dry run: no packages will be flagged.")
 
     try:
-        packages = load_package_list(PACKAGES_FILE)
-        exclusions = load_exclusion_list(EXCEPTIONS_FILE)
+        packages = load_package_list(args.packages_file)
+        if args.exceptions_file.exists():
+            exclusions = load_exclusion_list(args.exceptions_file)
+        else:
+            exclusions = set()
     except ConfigError as exc:
         logger.error("Configuration error: %s", exc)
         return 1
+
+    if not packages:
+        logger.warning("No packages configured in %s. Nothing to do.", args.packages_file)
+        logger.info("Flagman finished.")
+        return 0
 
     logger.info("Loaded %d packages.", len(packages))
 

@@ -20,6 +20,91 @@ def write_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "EXCEPTIONS_FILE", exceptions_file)
 
 
+def test_main_loads_packages_from_custom_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    packages_file = tmp_path / "custom-packages.txt"
+    packages_file.write_text("custom-package\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "EXCEPTIONS_FILE", tmp_path / "missing-exceptions.txt")
+    captured: dict[str, object] = {}
+
+    def fake_run_checks(
+        packages: list[str],
+        exclusions: set[str],
+        client: object,
+        *,
+        dry_run: bool,
+    ) -> list[CheckOutcome]:
+        captured["packages"] = packages
+        captured["exclusions"] = exclusions
+        captured["dry_run"] = dry_run
+        return []
+
+    monkeypatch.setattr(cli, "run_checks", fake_run_checks)
+
+    assert cli.main(["--dry-run", "--packages-file", str(packages_file)]) == 0
+    assert captured == {"packages": ["custom-package"], "exclusions": set(), "dry_run": True}
+    output = capsys.readouterr().out
+    assert "Loaded 1 packages." in output
+
+
+def test_main_allows_missing_exceptions_file(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    packages_file = tmp_path / "packages.txt"
+    packages_file.write_text("example-package\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "PACKAGES_FILE", packages_file)
+    monkeypatch.setattr(cli, "EXCEPTIONS_FILE", tmp_path / "missing-exceptions.txt")
+    captured: dict[str, object] = {}
+
+    def fake_run_checks(
+        packages: list[str],
+        exclusions: set[str],
+        client: object,
+        *,
+        dry_run: bool,
+    ) -> list[CheckOutcome]:
+        captured["exclusions"] = exclusions
+        return []
+
+    monkeypatch.setattr(cli, "run_checks", fake_run_checks)
+
+    assert cli.main(["--dry-run"]) == 0
+    assert captured["exclusions"] == set()
+
+
+def test_main_reports_empty_package_list_as_noop(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    packages_file = tmp_path / "packages.txt"
+    packages_file.write_text("# no packages yet\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "PACKAGES_FILE", packages_file)
+    monkeypatch.setattr(cli, "EXCEPTIONS_FILE", tmp_path / "missing-exceptions.txt")
+    monkeypatch.setattr(
+        cli,
+        "AurClient",
+        lambda: (_ for _ in ()).throw(AssertionError("empty list must not authenticate")),
+    )
+
+    assert cli.main([]) == 0
+    output = capsys.readouterr().out
+    assert "No packages configured" in output
+    assert "Flagman finished." in output
+
+
+def test_parse_args_defaults_dry_run_to_false() -> None:
+    args = cli.parse_args([])
+
+    assert args.dry_run is False
+    assert args.packages_file == cli.PACKAGES_FILE
+    assert args.exceptions_file == cli.EXCEPTIONS_FILE
+
+
 def test_main_reports_configuration_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -154,7 +239,9 @@ def test_main_authenticates_and_flags_in_live_mode(
     output = capsys.readouterr().out
     assert client.login_calls == [("alice", "secret")]
     assert captured == {"client": client, "dry_run": False}
-    assert "Authenticated with the AUR as alice." in output
+    assert "Authenticated with the AUR." in output
+    assert "alice" not in output
+    assert "secret" not in output
     assert "Flagman finished." in output
 
 
