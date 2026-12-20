@@ -53,3 +53,17 @@ def test_aur_source_uses_get_for_reads_and_post_only_for_login_and_flag() -> Non
     assert "urllib.request.urlopen" in aur_source
     assert 'AUR_LOGIN_URL = f"{AUR_BASE_URL}/login"' in aur_source
     assert '"/pkgbase/{package_base}/flag"' in aur_source
+
+
+def test_reusable_workflow_has_safe_configuration() -> None:
+    workflow_path = Path(__file__).resolve().parents[1] / ".github/workflows/flagman.yml"
+    workflow = workflow_path.read_text(encoding="utf-8")
+
+    assert "workflow_call:" in workflow
+    assert "schedule:" not in workflow
+    assert "dry-run:" in workflow
+    assert "type: boolean" in workflow
+    assert "default: false" in workflow
+    assert "repository: ${{ github.repository }}" in workflow
+    assert '--packages-file "$GITHUB_WORKSPACE/packages.txt"' in workflow
+    assert workflow.count("persist-credentials: false") == 2

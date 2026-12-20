@@ -70,13 +70,20 @@ def test_already_flagged_package_is_skipped(
 
     monkeypatch.setattr(checker, "run_nvchecker", fail_nvchecker)
 
-    with caplog.at_level(logging.INFO):
-        outcome = check_package("example-package", make_package(out_of_date=1700000000), client)
+    for dry_run in (False, True):
+        with caplog.at_level(logging.INFO):
+            outcome = check_package(
+                "example-package",
+                make_package(out_of_date=1700000000),
+                client,
+                dry_run=dry_run,
+            )
 
-    assert outcome.status is CheckStatus.ALREADY_FLAGGED
-    assert client.repository_calls == []
-    assert "Package is already flagged. Skipping." in caplog.text
-    assert "Would flag" not in caplog.text
+        assert outcome.status is CheckStatus.ALREADY_FLAGGED
+        assert client.repository_calls == []
+        assert client.flag_calls == []
+        assert "Package is already flagged. Skipping." in caplog.text
+        assert "Would flag" not in caplog.text
 
 
 def test_excluded_package_is_skipped_before_aur_query(
@@ -160,6 +167,7 @@ def test_version_comparison_reports_expected_status(
     assert outcome.status is expected_status
     assert outcome.package_version == "1.2.0-1"
     assert outcome.upstream_version == upstream_version
+    assert client.flag_calls == []
     if expected_status is CheckStatus.WOULD_FLAG:
         assert "Result: Would flag as out-of-date." in caplog.text
     else:
@@ -222,6 +230,38 @@ def test_outdated_package_is_flagged_in_live_mode(
     assert "1.2.0-1" in comment
     assert "Result: Flagged as out-of-date." in caplog.text
     assert "Would flag" not in caplog.text
+
+
+def test_check_package_defaults_to_live_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeClient(repository_creator=create_repo_with_nvchecker)
+    monkeypatch.setattr(checker, "run_nvchecker", lambda *args: "1.3.0")
+
+    outcome = check_package("example-package", make_package(), client)  # type: ignore[arg-type]
+
+    assert outcome.status is CheckStatus.FLAGGED
+    assert len(client.flag_calls) == 1
+
+
+def test_run_checks_dry_run_never_flags(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeClient(
+        {"example-package": make_package()},
+        repository_creator=create_repo_with_nvchecker,
+    )
+    monkeypatch.setattr(checker, "run_nvchecker", lambda *args: "1.3.0")
+
+    outcomes = run_checks(
+        ["example-package"],
+        set(),
+        client,  # type: ignore[arg-type]
+        dry_run=True,
+    )
+
+    assert [outcome.status for outcome in outcomes] == [CheckStatus.WOULD_FLAG]
+    assert client.flag_calls == []
 
 
 def test_up_to_date_package_is_not_flagged_in_live_mode(
