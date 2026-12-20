@@ -1,0 +1,36 @@
+[project]
+name = "flagman"
+version = "0.1.0"
+description = "AUR package out-of-date monitor and flagger using nvchecker"
+readme = "README.md"
+dependencies = [
+    "nvchecker>=2.22,<3",
+]
+
+[project.scripts]
+flagman = "flagman.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flagman"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
