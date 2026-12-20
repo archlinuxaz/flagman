@@ -56,7 +56,7 @@ permissions:
 
 jobs:
   flagman:
-    uses: archlinuxaz/flagman/.github/workflows/flagman.yml@main
+    uses: stiermid/flagman/.github/workflows/flagman.yml@master
     secrets:
       AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
       AUR_PASSWORD: ${{ secrets.AUR_PASSWORD }}
@@ -77,7 +77,7 @@ permissions:
 
 jobs:
   flagman:
-    uses: archlinuxaz/flagman/.github/workflows/flagman.yml@main
+    uses: stiermid/flagman/.github/workflows/flagman.yml@master
     with:
       dry-run: true
 ```
@@ -118,7 +118,7 @@ GitHub Actions concurrency is handled per repository by the reusable workflow.
 
 ## Versioning
 
-Reference `archlinuxaz/flagman/.github/workflows/flagman.yml@main` while Flagman
+Reference `stiermid/flagman/.github/workflows/flagman.yml@master` while Flagman
 is under development. Once a release tag is published, versioned usage such as
 `@v1` will be available.
 
