@@ -1,4 +1,4 @@
-"""Command-line entry point for Flagman."""
+"""Command-line entry point for flagman."""
 
 from __future__ import annotations
 
@@ -87,10 +87,10 @@ def _authenticate(client: AurClient) -> bool:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run Flagman and return a process exit code."""
+    """Run flagman and return a process exit code."""
     args = parse_args(argv)
     configure_logging()
-    logger.info("Starting Flagman.")
+    logger.info("Starting flagman.")
     if args.dry_run:
         logger.info("Dry run: no packages will be flagged.")
 
@@ -106,25 +106,25 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if not packages:
         logger.warning("No packages configured in %s. Nothing to do.", args.packages_file)
-        logger.info("Flagman finished.")
+        logger.info("flagman finished.")
         return 0
 
     logger.info("Loaded %d packages.", len(packages))
 
     client = AurClient()
     if not args.dry_run and not _authenticate(client):
-        logger.info("Flagman finished.")
+        logger.info("flagman finished.")
         return 1
 
     try:
         outcomes = run_checks(packages, exclusions, client, dry_run=args.dry_run)
     except AurError as exc:
         logger.error("AUR request failed: %s", exc)
-        logger.info("Flagman finished.")
+        logger.info("flagman finished.")
         return 1
 
     has_errors = any(outcome.status is CheckStatus.ERROR for outcome in outcomes)
-    logger.info("Flagman finished.")
+    logger.info("flagman finished.")
     return 1 if has_errors else 0
 
 

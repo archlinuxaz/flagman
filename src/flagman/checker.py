@@ -42,7 +42,7 @@ class CheckOutcome:
 def _flag_comment(package_version: str, upstream_version: str) -> str:
     """Build the comment submitted when flagging a package out-of-date."""
     return (
-        f"Flagged by Flagman: upstream version {upstream_version} "
+        f"Flagged by flagman: upstream version {upstream_version} "
         f"is newer than packaged version {package_version}."
     )
 

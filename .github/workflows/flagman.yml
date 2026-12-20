@@ -1,4 +1,4 @@
-name: Flagman
+name: flagman
 
 on:
   workflow_call:
@@ -34,7 +34,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Check out Flagman
+      - name: Check out flagman
         uses: actions/checkout@v7
         with:
           repository: ${{ job.workflow_repository }}
@@ -50,13 +50,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev
 
-      - name: Run Flagman (dry run)
+      - name: Run flagman (dry run)
         if: ${{ inputs.dry-run }}
         run: >-
           uv run --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev --no-sync
           flagman --dry-run --packages-file "$GITHUB_WORKSPACE/packages.txt"
 
-      - name: Run Flagman
+      - name: Run flagman
         if: ${{ !inputs.dry-run }}
         env:
           AUR_USERNAME: ${{ secrets.AUR_USERNAME }}

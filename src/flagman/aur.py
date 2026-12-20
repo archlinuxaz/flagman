@@ -26,7 +26,7 @@ AUR_BASE_URL = "https://aur.archlinux.org"
 AUR_RPC_INFO_URL = f"{AUR_BASE_URL}/rpc/v5/info"
 AUR_LOGIN_URL = f"{AUR_BASE_URL}/login"
 AUR_FLAG_URL_TEMPLATE = AUR_BASE_URL + "/pkgbase/{package_base}/flag"
-USER_AGENT = f"Flagman/{__version__}"
+USER_AGENT = f"flagman/{__version__}"
 RPC_TIMEOUT_SECONDS = 30.0
 GIT_TIMEOUT_SECONDS = 120.0
 RPC_BATCH_SIZE = 50
@@ -40,7 +40,7 @@ class AurError(Exception):
 
 @dataclass(frozen=True)
 class AurPackage:
-    """The subset of AUR RPC package metadata needed by Flagman."""
+    """The subset of AUR RPC package metadata needed by flagman."""
 
     name: str
     package_base: str

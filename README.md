@@ -1,10 +1,10 @@
 # flagman
 
-Flagman monitors AUR packages listed in `packages.txt`, detects when an upstream
+flagman monitors AUR packages listed in `packages.txt`, detects when an upstream
 version is newer than the packaged version, and flags outdated AUR package bases.
 
 It is consumed as a reusable GitHub Actions workflow. You do not need to fork
-Flagman or copy its source code.
+flagman or copy its source code.
 
 ## How it works
 
@@ -19,8 +19,8 @@ my-aur-packages/
 ```
 
 The reusable workflow checks out your repository to read `packages.txt`, checks
-out Flagman itself at the same version, installs dependencies with `uv`, and
-runs Flagman. Scheduling is defined in your workflow, not in Flagman.
+out flagman itself at the same version, installs dependencies with `uv`, and
+runs flagman. Scheduling is defined in your workflow, not in flagman.
 
 ## 1. Create `packages.txt`
 
@@ -44,7 +44,7 @@ fail the run with an error identifying the problem.
 Create `.github/workflows/flagman.yml` in your repository:
 
 ```yaml
-name: Flagman
+name: flagman
 
 on:
   schedule:
@@ -67,7 +67,7 @@ jobs:
 Omit the secrets when using dry-run mode:
 
 ```yaml
-name: Flagman dry run
+name: flagman dry run
 
 on:
   workflow_dispatch:
@@ -82,7 +82,7 @@ jobs:
       dry-run: true
 ```
 
-`dry-run` is optional and defaults to `false`. When `true`, Flagman retrieves
+`dry-run` is optional and defaults to `false`. When `true`, flagman retrieves
 package data, detects outdated packages, and reports which packages would be
 flagged, but makes no AUR changes. When `false` or omitted, it flags eligible
 outdated packages and skips packages that are already flagged.
@@ -97,7 +97,7 @@ and variables → Actions → New repository secret**:
 
 Never commit credentials to the repository. Secrets are passed only to the live
 flagging step and are never printed in logs. If live mode runs without them,
-Flagman fails with a clear authentication error. Dry-run mode does not require
+flagman fails with a clear authentication error. Dry-run mode does not require
 secrets.
 
 ## 4. Schedules and manual runs
@@ -118,7 +118,7 @@ GitHub Actions concurrency is handled per repository by the reusable workflow.
 
 ## Versioning
 
-Reference `stiermid/flagman/.github/workflows/flagman.yml@master` while Flagman
+Reference `stiermid/flagman/.github/workflows/flagman.yml@master` while flagman
 is under development. Once a release tag is published, versioned usage such as
 `@v1` will be available.
 
@@ -132,9 +132,9 @@ is under development. Once a release tag is published, versioned usage such as
 - **`AUR credentials are required`** — live runs require both `AUR_USERNAME` and
   `AUR_PASSWORD` secrets; or run with `dry-run: true`.
 - **`AUR login failed`** — verify the AUR secret values.
-- **A package is skipped** — Flagman skips packages already flagged in the AUR,
+- **A package is skipped** — flagman skips packages already flagged in the AUR,
   packages missing from the AUR, and packages without an nvchecker config.
-- **Workflow fails** — Flagman exits non-zero on configuration, authentication,
+- **Workflow fails** — flagman exits non-zero on configuration, authentication,
   AUR request, or per-package check errors. Check the workflow log for details.
 
 ## License

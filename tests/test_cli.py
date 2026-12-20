@@ -1,4 +1,4 @@
-"""Tests for the Flagman CLI entry point."""
+"""Tests for the flagman CLI entry point."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def test_main_reports_empty_package_list_as_noop(
     assert cli.main([]) == 0
     output = capsys.readouterr().out
     assert "No packages configured" in output
-    assert "Flagman finished." in output
+    assert "flagman finished." in output
 
 
 def test_parse_args_defaults_dry_run_to_false() -> None:
@@ -115,7 +115,7 @@ def test_main_reports_configuration_error(
 
     assert cli.main(["--dry-run"]) == 1
     output = capsys.readouterr().out
-    assert "Starting Flagman." in output
+    assert "Starting flagman." in output
     assert "Configuration error:" in output
 
 
@@ -150,10 +150,10 @@ def test_main_loads_packages_and_finishes(
 
     assert cli.main(["--dry-run"]) == 0
     output = capsys.readouterr().out
-    assert "INFO  Starting Flagman." in output
+    assert "INFO  Starting flagman." in output
     assert "INFO  Dry run: no packages will be flagged." in output
     assert "INFO  Loaded 1 packages." in output
-    assert "INFO  Flagman finished." in output
+    assert "INFO  flagman finished." in output
     assert captured["packages"] == ["example-package"]
     assert captured["dry_run"] is True
 
@@ -192,7 +192,7 @@ def test_main_requires_credentials_for_live_run(
     assert cli.main([]) == 1
     output = capsys.readouterr().out
     assert "AUR credentials are required" in output
-    assert "Flagman finished." in output
+    assert "flagman finished." in output
 
 
 def test_main_authenticates_and_flags_in_live_mode(
@@ -242,7 +242,7 @@ def test_main_authenticates_and_flags_in_live_mode(
     assert "Authenticated with the AUR." in output
     assert "alice" not in output
     assert "secret" not in output
-    assert "Flagman finished." in output
+    assert "flagman finished." in output
 
 
 def test_main_reports_login_failure(
@@ -264,7 +264,7 @@ def test_main_reports_login_failure(
     output = capsys.readouterr().out
     assert "AUR login failed: bad password" in output
     assert "wrong" not in output
-    assert "Flagman finished." in output
+    assert "flagman finished." in output
 
 
 @pytest.mark.parametrize(
@@ -301,7 +301,7 @@ def test_main_returns_failure_when_check_errors(
 
     assert cli.main(["--dry-run"]) == 1
     output = capsys.readouterr().out
-    assert "Flagman finished." in output
+    assert "flagman finished." in output
 
 
 def test_main_reports_aur_error(
@@ -319,4 +319,4 @@ def test_main_reports_aur_error(
     assert cli.main(["--dry-run"]) == 1
     output = capsys.readouterr().out
     assert "AUR request failed: RPC down" in output
-    assert "Flagman finished." in output
+    assert "flagman finished." in output

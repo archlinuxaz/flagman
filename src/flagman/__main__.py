@@ -1,4 +1,4 @@
-"""Allow running Flagman with ``python -m flagman``."""
+"""Allow running flagman with ``python -m flagman``."""
 
 from __future__ import annotations
 
