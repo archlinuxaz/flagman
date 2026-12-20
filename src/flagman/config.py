@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 PACKAGES_FILE = Path("packages.txt")
 EXCEPTIONS_FILE = Path("exceptions.txt")
+_PACKAGE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9@._+-]+$")
 
 
 class ConfigError(Exception):
@@ -24,7 +26,7 @@ def _read_lines(path: Path) -> list[str]:
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
-        if any(char.isspace() for char in line):
+        if not _PACKAGE_NAME_PATTERN.fullmatch(line):
             raise ConfigError(f"{path}:{line_number}: invalid package name {line!r}")
         entries.append(line)
     return entries
