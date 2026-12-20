@@ -6,6 +6,15 @@ version is newer than the packaged version, and flags outdated AUR package bases
 It is consumed as a reusable GitHub Actions workflow. You do not need to fork
 flagman or copy its source code.
 
+## Quick start
+
+The easiest way to create your own monitoring repository is to use
+[flagman-template](https://github.com/stiermid/flagman-template).
+
+The rest of this document explains the same setup step by step, which is useful
+if you prefer to configure a repository manually or want to understand what the
+template does.
+
 ## How it works
 
 Your repository provides:
