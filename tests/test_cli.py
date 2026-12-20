@@ -263,7 +263,28 @@ def test_main_reports_login_failure(
     assert cli.main([]) == 1
     output = capsys.readouterr().out
     assert "AUR login failed: bad password" in output
+    assert "wrong" not in output
     assert "Flagman finished." in output
+
+
+@pytest.mark.parametrize(
+    ("username", "password"),
+    [("alice", ""), ("", "secret")],
+)
+def test_main_requires_both_credentials_for_live_run(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    username: str,
+    password: str,
+) -> None:
+    write_config(tmp_path, monkeypatch)
+    monkeypatch.setenv(cli.AUR_USERNAME_ENV, username)
+    monkeypatch.setenv(cli.AUR_PASSWORD_ENV, password)
+
+    assert cli.main([]) == 1
+    output = capsys.readouterr().out
+    assert "AUR credentials are required" in output
 
 
 def test_main_returns_failure_when_check_errors(

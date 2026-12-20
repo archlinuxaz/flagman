@@ -1,25 +1,45 @@
 name: Flagman
 
 on:
-  schedule:
-    - cron: "0 * * * *"
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: "Run without performing actual AUR flagging operations"
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      AUR_USERNAME:
+        description: "AUR username used for live flagging"
+        required: false
+      AUR_PASSWORD:
+        description: "AUR password used for live flagging"
+        required: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: flagman
-  cancel-in-progress: false
-
 jobs:
-  check:
+  flagman:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: flagman-${{ github.repository }}
+      cancel-in-progress: false
     steps:
-      - name: Check out repository
+      - name: Check out caller repository
         uses: actions/checkout@v7
         with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check out Flagman
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: flagman-src
           persist-credentials: false
 
       - name: Set up uv
@@ -28,7 +48,19 @@ jobs:
           enable-cache: false
 
       - name: Install dependencies
-        run: uv sync --frozen --no-dev
+        run: uv sync --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev
 
       - name: Run Flagman (dry run)
-        run: uv run --frozen --no-dev --no-sync flagman --dry-run
+        if: ${{ inputs.dry-run }}
+        run: >-
+          uv run --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev --no-sync
+          flagman --dry-run --packages-file "$GITHUB_WORKSPACE/packages.txt"
+
+      - name: Run Flagman
+        if: ${{ !inputs.dry-run }}
+        env:
+          AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
+          AUR_PASSWORD: ${{ secrets.AUR_PASSWORD }}
+        run: >-
+          uv run --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev --no-sync
+          flagman --packages-file "$GITHUB_WORKSPACE/packages.txt"
