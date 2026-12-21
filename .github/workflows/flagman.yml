@@ -10,7 +10,7 @@ on:
         default: false
     secrets:
       AUR_USERNAME:
-        description: "AUR username used for live flagging"
+        description: "AUR username used to discover owned packages and for live flagging"
         required: false
       AUR_PASSWORD:
         description: "AUR password used for live flagging"
@@ -52,6 +52,8 @@ jobs:
 
       - name: Run flagman (dry run)
         if: ${{ inputs.dry-run }}
+        env:
+          AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
         run: >-
           uv run --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev --no-sync
           flagman --dry-run --packages-file "$GITHUB_WORKSPACE/packages.txt"

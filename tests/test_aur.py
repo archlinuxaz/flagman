@@ -51,6 +51,15 @@ def make_payload(results: list[dict[str, object]]) -> dict[str, object]:
     }
 
 
+def make_search_payload(results: list[dict[str, object]]) -> dict[str, object]:
+    return {
+        "version": 5,
+        "type": "search",
+        "resultcount": len(results),
+        "results": results,
+    }
+
+
 def test_fetch_package_info_uses_read_only_rpc(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -156,6 +165,147 @@ def test_fetch_package_info_wraps_network_errors(monkeypatch: pytest.MonkeyPatch
 
     with pytest.raises(AurError, match="request failed"):
         AurClient().fetch_package_info(["example-package"])
+
+
+def test_fetch_owned_packages_uses_maintainer_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[urllib.request.Request] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout: float) -> FakeResponse:
+        requests.append(request)
+        assert timeout > 0
+        return FakeResponse(
+            make_search_payload(
+                [
+                    {
+                        "Name": "owned-package",
+                        "PackageBase": "owned-package",
+                        "Version": "1.0-1",
+                        "OutOfDate": None,
+                    },
+                    {
+                        "Name": "split-package",
+                        "PackageBase": "owned-base",
+                        "Version": "2.0-1",
+                        "OutOfDate": 1700000000,
+                    },
+                ]
+            )
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    packages = AurClient().fetch_owned_packages("alice")
+
+    assert len(requests) == 1
+    request = requests[0]
+    assert request.get_method() == "GET"
+    assert request.full_url == f"{aur.AUR_RPC_SEARCH_URL}/alice?by=maintainer"
+    assert request.get_header("User-agent") == aur.USER_AGENT
+    assert request.get_header("Accept") == "application/json"
+
+    assert packages == [
+        AurPackage(
+            name="owned-package",
+            package_base="owned-package",
+            version="1.0-1",
+            out_of_date=None,
+        ),
+        AurPackage(
+            name="split-package",
+            package_base="owned-base",
+            version="2.0-1",
+            out_of_date=1700000000,
+        ),
+    ]
+
+
+def test_fetch_owned_packages_returns_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeResponse(make_search_payload([])),
+    )
+
+    assert AurClient().fetch_owned_packages("alice") == []
+
+
+def test_fetch_owned_packages_rejects_invalid_maintainer() -> None:
+    with pytest.raises(AurError, match="Invalid AUR maintainer name"):
+        AurClient().fetch_owned_packages("../evil")
+
+
+def test_fetch_owned_packages_quotes_maintainer_in_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_urls: list[str] = []
+
+    def fake_urlopen(request: urllib.request.Request, timeout: float) -> FakeResponse:
+        seen_urls.append(request.full_url)
+        return FakeResponse(make_search_payload([]))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    AurClient().fetch_owned_packages("user+name")
+
+    assert seen_urls == [f"{aur.AUR_RPC_SEARCH_URL}/user%2Bname?by=maintainer"]
+
+
+def test_fetch_owned_packages_reports_rpc_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = {
+        "version": 5,
+        "type": "error",
+        "resultcount": 0,
+        "results": [],
+        "error": "Incorrect by field specified.",
+    }
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeResponse(payload),
+    )
+
+    with pytest.raises(AurError, match="Incorrect by field specified"):
+        AurClient().fetch_owned_packages("alice")
+
+
+def test_fetch_owned_packages_reports_unexpected_response_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeResponse(make_payload([])),
+    )
+
+    with pytest.raises(AurError, match="unexpected response type"):
+        AurClient().fetch_owned_packages("alice")
+
+
+def test_fetch_owned_packages_reports_malformed_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeResponse(make_search_payload([{"Name": "incomplete"}])),
+    )
+
+    with pytest.raises(AurError, match="missing required fields"):
+        AurClient().fetch_owned_packages("alice")
+
+
+def test_fetch_owned_packages_wraps_network_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(request: urllib.request.Request, timeout: float) -> FakeResponse:
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+
+    with pytest.raises(AurError, match="request failed"):
+        AurClient().fetch_owned_packages("alice")
 
 
 def test_fetch_repository_clones_over_https_without_credentials(

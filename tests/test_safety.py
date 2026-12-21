@@ -28,6 +28,7 @@ def test_aur_client_exposes_expected_operations() -> None:
         if not name.startswith("_") and callable(getattr(AurClient, name))
     }
     assert public_methods == {
+        "fetch_owned_packages",
         "fetch_package_info",
         "fetch_repository",
         "flag_package",
@@ -67,3 +68,17 @@ def test_reusable_workflow_has_safe_configuration() -> None:
     assert "repository: ${{ github.repository }}" in workflow
     assert '--packages-file "$GITHUB_WORKSPACE/packages.txt"' in workflow
     assert workflow.count("persist-credentials: false") == 2
+
+
+def test_reusable_workflow_passes_username_to_dry_run_but_not_password() -> None:
+    workflow_path = Path(__file__).resolve().parents[1] / ".github/workflows/flagman.yml"
+    workflow = workflow_path.read_text(encoding="utf-8")
+
+    dry_run_step = workflow.split("- name: Run flagman (dry run)", 1)[1].split(
+        "- name: Run flagman\n", 1
+    )[0]
+
+    assert "AUR_USERNAME: ${{ secrets.AUR_USERNAME }}" in dry_run_step
+    assert "AUR_PASSWORD" not in dry_run_step
+    assert workflow.count("AUR_USERNAME: ${{ secrets.AUR_USERNAME }}") == 2
+    assert workflow.count("AUR_PASSWORD: ${{ secrets.AUR_PASSWORD }}") == 1

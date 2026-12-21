@@ -1,7 +1,8 @@
 # flagman
 
-flagman monitors AUR packages listed in `packages.txt`, detects when an upstream
-version is newer than the packaged version, and flags outdated AUR package bases.
+flagman monitors the AUR packages maintained by your AUR account plus any
+additional packages listed in `packages.txt`, detects when an upstream version
+is newer than the packaged version, and flags outdated AUR package bases.
 
 It is consumed as a reusable GitHub Actions workflow. You do not need to fork
 flagman or copy its source code.
@@ -21,30 +22,59 @@ Your repository provides:
 
 ```text
 my-aur-packages/
-├── packages.txt
+├── packages.txt          # optional additional packages to watch
+├── exceptions.txt        # optional packages to skip
 └── .github/
     └── workflows/
         └── flagman.yml
 ```
 
-The reusable workflow checks out your repository to read `packages.txt`, checks
-out flagman itself at the same version, installs dependencies with `uv`, and
-runs flagman. Scheduling is defined in your workflow, not in flagman.
+Owned packages are discovered from the AUR using the `AUR_USERNAME` secret.
+When `packages.txt` is present, its entries are added to the owned packages,
+preserving order and removing duplicates. Both sets are subject to
+`exceptions.txt`.
 
-## 1. Create `packages.txt`
+The reusable workflow checks out your repository, checks out flagman itself at
+the same version, installs dependencies with `uv`, and runs flagman. Scheduling
+is defined in your workflow, not in flagman.
 
-Add one AUR package name per line. Empty lines and lines beginning with `#` are
-ignored. Duplicate names are removed while preserving order.
+## 1. Configure packages
+
+### Owned packages
+
+Packages maintained by the account named in `AUR_USERNAME` are included
+automatically. New or adopted packages are picked up on the next run without
+editing your repository.
+
+### Additional packages
+
+Optionally create `packages.txt` at the repository root to monitor packages
+you do not maintain. Add one AUR package name per line. Empty lines and lines
+beginning with `#` are ignored. Duplicate names are removed while preserving
+order.
 
 ```text
-# My AUR packages
+# Additional packages to watch
 package-one
 package-two
 package-three
 ```
 
-Package names are validated before processing. Missing files or invalid names
-fail the run with an error identifying the problem.
+If `packages.txt` is absent, flagman checks owned packages only. Package names
+are validated before processing. Invalid names cause the run to fail with an
+error identifying the file and line number.
+
+### Exclusions
+
+Optionally create `exceptions.txt` to skip specific packages from both owned
+and additional packages. Entries use the same format and validation as
+`packages.txt`:
+
+```text
+# Do not check these
+owned-package-to-skip
+package-two
+```
 
 ## 2. Add a workflow
 
@@ -73,7 +103,7 @@ jobs:
 
 ### Dry-run execution (detects and reports only)
 
-Omit the secrets when using dry-run mode:
+Only `AUR_USERNAME` is passed to dry-run mode; `AUR_PASSWORD` is not needed:
 
 ```yaml
 name: flagman dry run
@@ -89,25 +119,30 @@ jobs:
     uses: stiermid/flagman/.github/workflows/flagman.yml@master
     with:
       dry-run: true
+    secrets:
+      AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
 ```
 
 `dry-run` is optional and defaults to `false`. When `true`, flagman retrieves
-package data, detects outdated packages, and reports which packages would be
-flagged, but makes no AUR changes. When `false` or omitted, it flags eligible
-outdated packages and skips packages that are already flagged.
+owned and additional package data, detects outdated packages, and reports which
+packages would be flagged, but makes no AUR changes. When `false` or omitted, it
+flags eligible outdated packages and skips packages that are already flagged.
 
 ## 3. Configure secrets
 
-For normal execution, add these repository secrets under **Settings → Secrets
-and variables → Actions → New repository secret**:
+Add these repository secrets under **Settings → Secrets and variables →
+Actions → New repository secret**:
 
-- `AUR_USERNAME` — your AUR account username.
-- `AUR_PASSWORD` — your AUR account password.
+- `AUR_USERNAME` — your AUR account username. Used to discover the packages you
+  maintain and to authenticate for live flagging. Required for both dry-run and
+  live runs.
+- `AUR_PASSWORD` — your AUR account password. Used only for live flagging.
 
-Never commit credentials to the repository. Secrets are passed only to the live
-flagging step and are never printed in logs. If live mode runs without them,
-flagman fails with a clear authentication error. Dry-run mode does not require
-secrets.
+Never commit credentials to the repository. `AUR_USERNAME` is passed to both
+execution steps, and `AUR_PASSWORD` is passed only to the live flagging step;
+neither is ever printed in logs. If live mode runs without `AUR_PASSWORD`, or
+any run is missing `AUR_USERNAME`, flagman fails with a clear error. Dry-run
+mode does not require `AUR_PASSWORD`.
 
 ## 4. Schedules and manual runs
 
@@ -133,16 +168,18 @@ is under development. Once a release tag is published, versioned usage such as
 
 ## Troubleshooting
 
-- **`Failed to read ... packages.txt`** — ensure `packages.txt` exists at the
-  repository root on the branch/commit being run.
+- **`Failed to read ...`** — a configuration file exists but cannot be read.
 - **`invalid package name`** — the error includes the file and line number.
   Package names may contain letters, digits, `@`, `.`, `_`, `+`, and `-`.
   Comments must be on their own lines beginning with `#`.
-- **`AUR credentials are required`** — live runs require both `AUR_USERNAME` and
-  `AUR_PASSWORD` secrets; or run with `dry-run: true`.
+- **`AUR username is required`** — set the `AUR_USERNAME` secret; it is needed
+  to discover owned packages in both dry-run and live modes.
+- **`AUR password is required`** — live runs require the `AUR_PASSWORD` secret;
+  or run with `dry-run: true`.
 - **`AUR login failed`** — verify the AUR secret values.
 - **A package is skipped** — flagman skips packages already flagged in the AUR,
-  packages missing from the AUR, and packages without an nvchecker config.
+  packages missing from the AUR, packages without an nvchecker config, and
+  packages listed in `exceptions.txt`.
 - **Workflow fails** — flagman exits non-zero on configuration, authentication,
   AUR request, or per-package check errors. Check the workflow log for details.
 
