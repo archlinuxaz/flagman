@@ -16,7 +16,7 @@ name = "flagman"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "nvchecker" },
+    { name = "nvchecker", extra = ["pypi"] },
 ]
 
 [package.dev-dependencies]
@@ -26,7 +26,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "nvchecker", specifier = ">=2.22,<3" }]
+requires-dist = [{ name = "nvchecker", extras = ["pypi"], specifier = ">=2.22,<3" }]
 
 [package.metadata.requires-dev]
 dev = [
@@ -56,6 +56,11 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/be/43/e2b9699bb92a8125a24f2052152dfbfa4286285e6ea7aa7a47e8728ed72e/nvchecker-2.22.tar.gz", hash = "sha256:7c5d04d55e3faffa2f7e7a81165a2f6b68786f4b185d4e1e2ec7af03a524e784", size = 65649, upload-time = "2026-08-15T04:26:23.984Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ce/8a/77ccfa262859f50b76aa6ee307f30563bf29d11ece4fbb4b50b0356ca323/nvchecker-2.22-py3-none-any.whl", hash = "sha256:abf1cbc239ca207d74edb02437b2ee65eb7d09fff227f650ba84285321fe97c0", size = 73411, upload-time = "2026-08-15T04:26:22.488Z" },
+]
+
+[package.optional-dependencies]
+pypi = [
+    { name = "packaging" },
 ]
 
 [[package]]

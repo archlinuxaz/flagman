@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "AUR package out-of-date monitor and flagger using nvchecker"
 readme = "README.md"
 dependencies = [
-    "nvchecker>=2.22,<3",
+    "nvchecker[pypi]>=2.22,<3",
 ]
 
 [project.scripts]
