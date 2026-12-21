@@ -24,6 +24,7 @@ from flagman import __version__
 
 AUR_BASE_URL = "https://aur.archlinux.org"
 AUR_RPC_INFO_URL = f"{AUR_BASE_URL}/rpc/v5/info"
+AUR_RPC_SEARCH_URL = f"{AUR_BASE_URL}/rpc/v5/search"
 AUR_LOGIN_URL = f"{AUR_BASE_URL}/login"
 AUR_FLAG_URL_TEMPLATE = AUR_BASE_URL + "/pkgbase/{package_base}/flag"
 USER_AGENT = f"flagman/{__version__}"
@@ -32,6 +33,7 @@ GIT_TIMEOUT_SECONDS = 120.0
 RPC_BATCH_SIZE = 50
 
 _PACKAGE_BASE_PATTERN = re.compile(r"^[A-Za-z0-9@._+-]+$")
+_MAINTAINER_PATTERN = re.compile(r"^[A-Za-z0-9@._+-]+$")
 
 
 class AurError(Exception):
@@ -169,6 +171,22 @@ class AurClient:
                 "the session may have expired"
             )
 
+    def fetch_owned_packages(self, maintainer: str) -> list[AurPackage]:
+        """Fetch metadata for all AUR packages maintained by ``maintainer``."""
+        if not _MAINTAINER_PATTERN.fullmatch(maintainer):
+            raise AurError(f"Invalid AUR maintainer name: {maintainer!r}")
+
+        quoted_maintainer = urllib.parse.quote(maintainer, safe="")
+        url = f"{AUR_RPC_SEARCH_URL}/{quoted_maintainer}?by=maintainer"
+        payload = self._request_json(url)
+        if payload.get("type") != "search":
+            raise AurError(f"AUR RPC returned unexpected response type: {payload.get('type')!r}")
+        results = payload.get("results")
+        if not isinstance(results, list):
+            raise AurError("AUR RPC response is missing a results list")
+
+        return [_parse_package(item) for item in results]
+
     def fetch_package_info(self, names: Sequence[str]) -> dict[str, AurPackage]:
         """Fetch package metadata for the given names via the AUR RPC v5 API."""
         packages: dict[str, AurPackage] = {}
@@ -180,10 +198,8 @@ class AurClient:
                 packages[package.name] = package
         return packages
 
-    def _fetch_batch(self, names: Sequence[str]) -> list[AurPackage]:
-        """Request one batch of package metadata from the AUR RPC."""
-        query = urllib.parse.urlencode([("arg[]", name) for name in names])
-        url = f"{AUR_RPC_INFO_URL}?{query}"
+    def _request_json(self, url: str) -> dict[str, Any]:
+        """Perform a read-only GET request against the AUR RPC and decode the payload."""
         request = urllib.request.Request(
             url,
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
@@ -208,6 +224,13 @@ class AurClient:
         if payload.get("type") == "error":
             detail = payload.get("error", "unknown error")
             raise AurError(f"AUR RPC returned an error: {detail}")
+        return payload
+
+    def _fetch_batch(self, names: Sequence[str]) -> list[AurPackage]:
+        """Request one batch of package metadata from the AUR RPC."""
+        query = urllib.parse.urlencode([("arg[]", name) for name in names])
+        url = f"{AUR_RPC_INFO_URL}?{query}"
+        payload = self._request_json(url)
         if payload.get("type") != "multiinfo":
             raise AurError(f"AUR RPC returned unexpected response type: {payload.get('type')!r}")
         results = payload.get("results")

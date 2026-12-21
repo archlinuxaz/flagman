@@ -28,6 +28,7 @@ def test_aur_client_exposes_expected_operations() -> None:
         if not name.startswith("_") and callable(getattr(AurClient, name))
     }
     assert public_methods == {
+        "fetch_owned_packages",
         "fetch_package_info",
         "fetch_repository",
         "flag_package",
