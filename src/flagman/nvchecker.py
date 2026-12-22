@@ -15,6 +15,7 @@ from typing import Any
 
 NVCHECKER_CONFIG_NAME = ".nvchecker.toml"
 NVCHECKER_TIMEOUT_SECONDS = 180.0
+GITHUB_TOKEN_ENV = "GITHUB_TOKEN"
 _REMOVED_CONFIG_KEYS = frozenset({"oldver", "newver", "keyfile"})
 _BARE_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
@@ -149,7 +150,48 @@ def _parse_events(stdout: str) -> list[dict[str, Any]]:
     return events
 
 
-def _invoke_nvchecker(config_path: Path, entry_name: str) -> str:
+def _github_token() -> str | None:
+    """Read the optional GitHub API token for nvchecker from the environment."""
+    token = os.environ.get(GITHUB_TOKEN_ENV, "").strip()
+    return token or None
+
+
+def _write_private_toml(directory: Path, prefix: str, content: str) -> Path:
+    """Create a mode-0600 temporary TOML file and return its path."""
+    temp_path: Path | None = None
+    try:
+        descriptor, temp_name = tempfile.mkstemp(
+            prefix=prefix,
+            suffix=".toml",
+            dir=directory,
+        )
+        temp_path = Path(temp_name)
+        try:
+            handle = os.fdopen(descriptor, "w", encoding="utf-8")
+        except OSError:
+            os.close(descriptor)
+            raise
+        with handle:
+            handle.write(content)
+    except OSError as exc:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+        raise NvcheckerError(f"Failed to write temporary nvchecker file: {exc}") from exc
+    assert temp_path is not None
+    return temp_path
+
+
+def _write_keyfile(directory: Path, token: str) -> Path:
+    """Write a private nvchecker keyfile that authenticates github.com requests."""
+    content = _dump_toml({"keys": {"github.com": token}})
+    return _write_private_toml(directory, ".flagman-nvchecker-key-", content)
+
+
+def _invoke_nvchecker(
+    config_path: Path,
+    entry_name: str,
+    keyfile_path: Path | None = None,
+) -> str:
     """Run nvchecker and return the version for the selected entry."""
     command = [
         sys.executable,
@@ -160,6 +202,11 @@ def _invoke_nvchecker(config_path: Path, entry_name: str) -> str:
         "-c",
         str(config_path),
     ]
+    env: dict[str, str] | None = None
+    if keyfile_path is not None:
+        command.extend(["-k", str(keyfile_path)])
+        env = os.environ.copy()
+        env.pop(GITHUB_TOKEN_ENV, None)
     try:
         result = subprocess.run(
             command,
@@ -170,6 +217,7 @@ def _invoke_nvchecker(config_path: Path, entry_name: str) -> str:
             errors="replace",
             timeout=NVCHECKER_TIMEOUT_SECONDS,
             check=False,
+            env=env,
         )
     except subprocess.TimeoutExpired as exc:
         raise NvcheckerError("nvchecker timed out") from exc
@@ -209,21 +257,21 @@ def run_nvchecker(config_path: Path, package_name: str, package_base: str) -> st
     entry_name = select_entry_name(config, package_name, package_base)
     sanitized = _sanitize_config(config, entry_name)
     sanitized_text = _dump_toml(sanitized)
+    token = _github_token()
 
     temp_path: Path | None = None
+    keyfile_path: Path | None = None
     try:
-        try:
-            descriptor, temp_name = tempfile.mkstemp(
-                prefix=".flagman-nvchecker-",
-                suffix=".toml",
-                dir=config_path.parent,
-            )
-            temp_path = Path(temp_name)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                handle.write(sanitized_text)
-        except OSError as exc:
-            raise NvcheckerError(f"Failed to write temporary nvchecker config: {exc}") from exc
-        return _invoke_nvchecker(temp_path, entry_name)
+        temp_path = _write_private_toml(
+            config_path.parent,
+            ".flagman-nvchecker-",
+            sanitized_text,
+        )
+        if token is not None:
+            keyfile_path = _write_keyfile(config_path.parent, token)
+        return _invoke_nvchecker(temp_path, entry_name, keyfile_path)
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+        if keyfile_path is not None:
+            keyfile_path.unlink(missing_ok=True)

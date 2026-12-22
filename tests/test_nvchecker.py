@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import stat
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
+import flagman.nvchecker as nvchecker_module
 from flagman.nvchecker import (
+    GITHUB_TOKEN_ENV,
     NVCHECKER_CONFIG_NAME,
     NvcheckerError,
     load_nvchecker_config,
@@ -101,7 +105,126 @@ def test_run_nvchecker_returns_updated_version(
         "-c",
     ]
     assert captured["kwargs"]["cwd"] == tmp_path
+    assert "-k" not in command
     assert "[example-package]" in captured["sanitized"]
+    assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
+
+
+def test_run_nvchecker_uses_github_token_keyfile(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    token = 'ghp_test"token\\with_specials'
+    monkeypatch.setenv(GITHUB_TOKEN_ENV, token)
+    config_path = write_config(
+        tmp_path,
+        '[example-package]\nsource = "manual"\nmanual = "2.0"\n',
+    )
+    captured: dict[str, object] = {}
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        keyfile_path = Path(command[command.index("-k") + 1])
+        assert keyfile_path.exists()
+        assert stat.S_IMODE(keyfile_path.stat().st_mode) == 0o600
+        with keyfile_path.open("rb") as handle:
+            captured["keyfile"] = tomllib.load(handle)
+        captured["keyfile_path"] = keyfile_path
+        captured["env"] = kwargs["env"]
+        config_text = Path(command[command.index("-c") + 1]).read_text(encoding="utf-8")
+        assert token not in config_text
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=event_line("updated", "example-package", "2.0") + "\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert run_nvchecker(config_path, "example-package", "example-package") == "2.0"
+    assert captured["keyfile"] == {"keys": {"github.com": token}}
+    env = captured["env"]
+    assert isinstance(env, dict)
+    assert GITHUB_TOKEN_ENV not in env
+    assert not Path(captured["keyfile_path"]).exists()
+    assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
+
+
+@pytest.mark.parametrize("token", ["", "   \n"])
+def test_run_nvchecker_ignores_blank_github_token(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    token: str,
+) -> None:
+    monkeypatch.setenv(GITHUB_TOKEN_ENV, token)
+    config_path = write_config(
+        tmp_path,
+        '[example-package]\nsource = "manual"\nmanual = "2.0"\n',
+    )
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert "-k" not in command
+        assert kwargs["env"] is None
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=event_line("updated", "example-package", "2.0") + "\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert run_nvchecker(config_path, "example-package", "example-package") == "2.0"
+    assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
+
+
+def test_run_nvchecker_removes_keyfile_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(GITHUB_TOKEN_ENV, "ghp_test_token")
+    config_path = write_config(
+        tmp_path,
+        '[example-package]\nsource = "manual"\nmanual = "2.0"\n',
+    )
+    captured_keyfile: list[Path] = []
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured_keyfile.append(Path(command[command.index("-k") + 1]))
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="boom")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(NvcheckerError, match="nvchecker exited with code 1: boom"):
+        run_nvchecker(config_path, "example-package", "example-package")
+    assert captured_keyfile and not captured_keyfile[0].exists()
+    assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
+
+
+def test_run_nvchecker_cleans_up_when_keyfile_creation_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(GITHUB_TOKEN_ENV, "ghp_test_token")
+    config_path = write_config(
+        tmp_path,
+        '[example-package]\nsource = "manual"\nmanual = "2.0"\n',
+    )
+
+    def fail_keyfile(directory: Path, token: str) -> Path:
+        raise NvcheckerError("disk full")
+
+    monkeypatch.setattr(nvchecker_module, "_write_keyfile", fail_keyfile)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("nvchecker must not start without a keyfile")
+        ),
+    )
+
+    with pytest.raises(NvcheckerError, match="disk full"):
+        run_nvchecker(config_path, "example-package", "example-package")
     assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
 
 

@@ -11,6 +11,14 @@ import urllib.request
 
 import pytest
 
+from flagman.nvchecker import GITHUB_TOKEN_ENV
+
+
+@pytest.fixture(autouse=True)
+def isolate_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep ambient GitHub tokens from changing test behavior."""
+    monkeypatch.delenv(GITHUB_TOKEN_ENV, raising=False)
+
 
 @pytest.fixture(autouse=True)
 def block_external_interactions(monkeypatch: pytest.MonkeyPatch) -> None:
