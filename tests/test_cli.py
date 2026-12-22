@@ -455,6 +455,28 @@ def test_main_returns_failure_when_check_errors(
     assert "flagman finished." in output
 
 
+def test_main_succeeds_when_checks_are_rate_limited(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_config(tmp_path, monkeypatch)
+    monkeypatch.delenv(cli.AUR_PASSWORD_ENV, raising=False)
+    set_username(monkeypatch)
+    install_client(monkeypatch)
+    monkeypatch.setattr(
+        cli,
+        "run_checks",
+        lambda *args, **kwargs: [
+            CheckOutcome(package="example-package", status=CheckStatus.RATE_LIMITED)
+        ],
+    )
+
+    assert cli.main(["--dry-run"]) == 0
+    output = capsys.readouterr().out
+    assert "flagman finished." in output
+
+
 def test_main_reports_aur_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

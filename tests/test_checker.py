@@ -11,7 +11,7 @@ import pytest
 import flagman.checker as checker
 from flagman.aur import AurError, AurPackage
 from flagman.checker import CheckStatus, check_package, run_checks
-from flagman.nvchecker import NVCHECKER_CONFIG_NAME, NvcheckerError
+from flagman.nvchecker import NVCHECKER_CONFIG_NAME, NvcheckerError, NvcheckerRateLimitError
 
 
 class FakeClient:
@@ -202,6 +202,29 @@ def test_failed_version_check_never_produces_outdated_result(
     assert outcome.status is CheckStatus.ERROR
     assert outcome.upstream_version is None
     assert message in caplog.text
+    assert "Would flag" not in caplog.text
+
+
+def test_rate_limited_version_check_is_skipped(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = FakeClient(repository_creator=create_repo_with_nvchecker)
+
+    def fail_rate_limited(*args: object, **kwargs: object) -> str:
+        raise NvcheckerRateLimitError("nvchecker exited with code 3: rate limited")
+
+    monkeypatch.setattr(checker, "run_nvchecker", fail_rate_limited)
+
+    with caplog.at_level(logging.INFO):
+        outcome = check_package("example-package", make_package(), client)  # type: ignore[arg-type]
+
+    assert outcome.status is CheckStatus.RATE_LIMITED
+    assert outcome.package_version == "1.2.0-1"
+    assert outcome.upstream_version is None
+    assert client.flag_calls == []
+    assert "rate limited" in caplog.text.lower()
+    assert "GITHUB_TOKEN" in caplog.text
     assert "Would flag" not in caplog.text
 
 
