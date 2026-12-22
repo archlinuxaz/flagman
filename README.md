@@ -36,7 +36,9 @@ preserving order and removing duplicates. Both sets are subject to
 
 The reusable workflow checks out your repository, checks out flagman itself at
 the same version, installs dependencies with `uv`, and runs flagman. Scheduling
-is defined in your workflow, not in flagman.
+is defined in your workflow, not in flagman. GitHub API requests made by
+nvchecker are authenticated with the workflow's built-in GitHub token; see
+[Configure secrets](#3-configure-secrets) for using a higher-quota token.
 
 ## 1. Configure packages
 
@@ -137,12 +139,31 @@ Actions → New repository secret**:
   maintain and to authenticate for live flagging. Required for both dry-run and
   live runs.
 - `AUR_PASSWORD` — your AUR account password. Used only for live flagging.
+- `NVCHECKER_GITHUB_TOKEN` (optional) — a GitHub token used by nvchecker for
+  GitHub API requests. When omitted, the reusable workflow uses its built-in
+  `github.token`, which is sufficient for typical setups. Provide this secret
+  and pass it to the reusable workflow when you need a higher API quota:
+
+  ```yaml
+  secrets:
+    AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
+    AUR_PASSWORD: ${{ secrets.AUR_PASSWORD }}
+    NVCHECKER_GITHUB_TOKEN: ${{ secrets.NVCHECKER_GITHUB_TOKEN }}
+  ```
 
 Never commit credentials to the repository. `AUR_USERNAME` is passed to both
 execution steps, and `AUR_PASSWORD` is passed only to the live flagging step;
 neither is ever printed in logs. If live mode runs without `AUR_PASSWORD`, or
 any run is missing `AUR_USERNAME`, flagman fails with a clear error. Dry-run
 mode does not require `AUR_PASSWORD`.
+
+The GitHub token is exposed to flagman as `GITHUB_TOKEN` only during the flagman
+execution steps. Flagman gives it to nvchecker through a private temporary
+keyfile scoped to `github.com` and deletes the keyfile after each check.
+Untrusted `.nvchecker.toml` files from AUR repositories cannot read the token or
+redirect it to another host. If an upstream API still rate-limits a check,
+flagman logs a warning, skips that package for the run, and continues without
+failing the workflow.
 
 ## 4. Schedules and manual runs
 
@@ -180,8 +201,13 @@ is under development. Once a release tag is published, versioned usage such as
 - **A package is skipped** — flagman skips packages already flagged in the AUR,
   packages missing from the AUR, packages without an nvchecker config, and
   packages listed in `exceptions.txt`.
+- **Rate-limited package skipped** — GitHub API quota was exhausted for that
+  check. The warning is non-fatal; set `NVCHECKER_GITHUB_TOKEN` or let the next
+  scheduled run try again.
 - **Workflow fails** — flagman exits non-zero on configuration, authentication,
-  AUR request, or per-package check errors. Check the workflow log for details.
+  AUR request, or per-package check errors. Rate-limited checks are logged as
+  warnings and skipped without failing the workflow. Check the workflow log for
+  details.
 
 ## License
 
