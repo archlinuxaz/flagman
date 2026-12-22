@@ -10,7 +10,12 @@ from enum import StrEnum
 from pathlib import Path
 
 from flagman.aur import AurClient, AurPackage
-from flagman.nvchecker import NVCHECKER_CONFIG_NAME, run_nvchecker
+from flagman.nvchecker import (
+    GITHUB_TOKEN_ENV,
+    NVCHECKER_CONFIG_NAME,
+    NvcheckerRateLimitError,
+    run_nvchecker,
+)
 from flagman.version import is_outdated
 
 logger = logging.getLogger(__name__)
@@ -26,6 +31,7 @@ class CheckStatus(StrEnum):
     UP_TO_DATE = "up_to_date"
     FLAGGED = "flagged"
     WOULD_FLAG = "would_flag"
+    RATE_LIMITED = "rate_limited"
     ERROR = "error"
 
 
@@ -78,6 +84,18 @@ def check_package(
                 )
 
             upstream_version = run_nvchecker(config_path, package_name, package.package_base)
+    except NvcheckerRateLimitError as exc:
+        logger.warning(
+            "Version check rate limited; skipping. Set %s for a higher GitHub API "
+            "limit: %s",
+            GITHUB_TOKEN_ENV,
+            exc,
+        )
+        return CheckOutcome(
+            package=package_name,
+            status=CheckStatus.RATE_LIMITED,
+            package_version=package.version,
+        )
     except Exception as exc:  # noqa: BLE001 - failed checks must never flag a package
         logger.error("Version check failed: %s", exc)
         return CheckOutcome(

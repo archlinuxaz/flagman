@@ -18,10 +18,18 @@ NVCHECKER_TIMEOUT_SECONDS = 180.0
 GITHUB_TOKEN_ENV = "GITHUB_TOKEN"
 _REMOVED_CONFIG_KEYS = frozenset({"oldver", "newver", "keyfile"})
 _BARE_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+_RATE_LIMIT_PATTERN = re.compile(
+    r"rate[\s_-]*limit|HTTPError\(429\b|too many requests",
+    re.IGNORECASE,
+)
 
 
 class NvcheckerError(Exception):
     """Raised when an nvchecker configuration or execution fails."""
+
+
+class NvcheckerRateLimitError(NvcheckerError):
+    """Raised when nvchecker reports an upstream API rate limit."""
 
 
 def load_nvchecker_config(config_path: Path) -> dict[str, Any]:
@@ -134,6 +142,11 @@ def _sanitize_config(config: dict[str, Any], entry_name: str) -> dict[str, Any]:
     return sanitized
 
 
+def _is_rate_limit_error(detail: str) -> bool:
+    """Return whether nvchecker failure detail indicates an upstream rate limit."""
+    return bool(_RATE_LIMIT_PATTERN.search(detail))
+
+
 def _parse_events(stdout: str) -> list[dict[str, Any]]:
     """Extract JSON log event objects from nvchecker output."""
     events: list[dict[str, Any]] = []
@@ -226,16 +239,21 @@ def _invoke_nvchecker(
 
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip()
+        error_type = NvcheckerRateLimitError if _is_rate_limit_error(detail) else NvcheckerError
         if len(detail) > 500:
             detail = f"{detail[:500]}..."
-        raise NvcheckerError(f"nvchecker exited with code {result.returncode}: {detail}")
+        raise error_type(f"nvchecker exited with code {result.returncode}: {detail}")
 
     events = _parse_events(result.stdout or "")
     for event in events:
         if event.get("name") != entry_name:
             continue
         if event.get("event") == "no-result" or event.get("level") == "error":
-            detail = event.get("error") or event.get("event") or "unknown error"
+            detail = str(event.get("error") or event.get("event") or "unknown error")
+            if _is_rate_limit_error(detail):
+                raise NvcheckerRateLimitError(
+                    f"nvchecker reported a rate limit for {entry_name!r}: {detail}"
+                )
             raise NvcheckerError(f"nvchecker reported an error for {entry_name!r}: {detail}")
 
     versions = [

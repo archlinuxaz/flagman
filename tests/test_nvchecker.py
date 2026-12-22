@@ -16,6 +16,7 @@ from flagman.nvchecker import (
     GITHUB_TOKEN_ENV,
     NVCHECKER_CONFIG_NAME,
     NvcheckerError,
+    NvcheckerRateLimitError,
     load_nvchecker_config,
     run_nvchecker,
     select_entry_name,
@@ -347,6 +348,7 @@ cmd = "true"
         (0, event_line("no-result", "example-package", error="boom") + "\n", ""),
         (0, event_line("updated", "other-entry", "2.0") + "\n", ""),
         (0, "not json\n", ""),
+        (3, "", "HTTPError(403, 'Forbidden')\n"),
     ],
 )
 def test_run_nvchecker_failures_raise_errors(
@@ -366,7 +368,53 @@ def test_run_nvchecker_failures_raise_errors(
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    with pytest.raises(NvcheckerError):
+    with pytest.raises(NvcheckerError) as exc_info:
+        run_nvchecker(config_path, "example-package", "example-package")
+    assert not isinstance(exc_info.value, NvcheckerRateLimitError)
+    assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stdout", "stderr"),
+    [
+        (
+            3,
+            "",
+            event_line("rate limited, resetting at now", "example-package", level="error") + "\n",
+        ),
+        (
+            0,
+            event_line(
+                "up-to-date",
+                "example-package",
+                "2.0",
+                level="error",
+                error="HTTPError(403, 'Forbidden') rate limit exceeded",
+            )
+            + "\n",
+            "",
+        ),
+        (3, "", "HTTPError(429, 'Too Many Requests')\n"),
+    ],
+)
+def test_run_nvchecker_reports_rate_limits(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    returncode: int,
+    stdout: str,
+    stderr: str,
+) -> None:
+    config_path = write_config(
+        tmp_path,
+        '[example-package]\nsource = "manual"\nmanual = "2.0"\n',
+    )
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, returncode, stdout=stdout, stderr=stderr)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(NvcheckerRateLimitError):
         run_nvchecker(config_path, "example-package", "example-package")
     assert list(tmp_path.glob(".flagman-nvchecker-*")) == []
 
