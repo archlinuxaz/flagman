@@ -1,6 +1,6 @@
 [project]
 name = "flagman"
-version = "0.1.0"
+version = "1.0.0"
 description = "AUR package out-of-date monitor and flagger using nvchecker"
 readme = "README.md"
 dependencies = [
