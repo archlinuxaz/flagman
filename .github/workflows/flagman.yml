@@ -15,6 +15,9 @@ on:
       AUR_PASSWORD:
         description: "AUR password used for live flagging"
         required: false
+      NVCHECKER_GITHUB_TOKEN:
+        description: "Optional GitHub token for nvchecker requests; defaults to the workflow token"
+        required: false
 
 permissions:
   contents: read
@@ -54,6 +57,7 @@ jobs:
         if: ${{ inputs.dry-run }}
         env:
           AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
+          GITHUB_TOKEN: ${{ secrets.NVCHECKER_GITHUB_TOKEN || github.token }}
         run: >-
           uv run --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev --no-sync
           flagman --dry-run --packages-file "$GITHUB_WORKSPACE/packages.txt"
@@ -63,6 +67,7 @@ jobs:
         env:
           AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
           AUR_PASSWORD: ${{ secrets.AUR_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.NVCHECKER_GITHUB_TOKEN || github.token }}
         run: >-
           uv run --project "$GITHUB_WORKSPACE/flagman-src" --frozen --no-dev --no-sync
           flagman --packages-file "$GITHUB_WORKSPACE/packages.txt"
