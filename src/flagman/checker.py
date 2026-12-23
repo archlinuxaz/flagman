@@ -86,8 +86,7 @@ def check_package(
             upstream_version = run_nvchecker(config_path, package_name, package.package_base)
     except NvcheckerRateLimitError as exc:
         logger.warning(
-            "Version check rate limited; skipping. Set %s for a higher GitHub API "
-            "limit: %s",
+            "Version check rate limited; skipping. Set %s for a higher GitHub API limit: %s",
             GITHUB_TOKEN_ENV,
             exc,
         )
