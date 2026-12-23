@@ -107,6 +107,68 @@ def test_excluded_package_is_skipped_before_aur_query(
     assert "excluded-package is excluded" in caplog.text
 
 
+@pytest.mark.parametrize(
+    "package_name",
+    [
+        "example-git",
+        "example-svn",
+        "example-hg",
+        "example-bzr",
+        "example-cvs",
+        "example-darcs",
+        "example-fossil",
+        "Example-GIT",
+    ],
+)
+def test_vcs_packages_are_skipped_before_aur_query(
+    package_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = FakeClient()
+
+    def fail_nvchecker(*args: object, **kwargs: object) -> str:
+        raise AssertionError("nvchecker must not run for skipped packages")
+
+    monkeypatch.setattr(checker, "run_nvchecker", fail_nvchecker)
+
+    with caplog.at_level(logging.INFO):
+        outcomes = run_checks([package_name], set(), client)  # type: ignore[arg-type]
+
+    assert [outcome.status for outcome in outcomes] == [CheckStatus.SKIPPED]
+    assert client.requested_names == []
+    assert client.repository_calls == []
+    assert f"Package {package_name} has a VCS suffix" in caplog.text
+
+
+def test_split_package_from_vcs_base_is_skipped_without_repository_clone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    package = make_package("example-tools", package_base="example-git")
+    client = FakeClient({"example-tools": package})
+
+    with caplog.at_level(logging.INFO):
+        outcomes = run_checks(["example-tools"], set(), client)  # type: ignore[arg-type]
+
+    assert [outcome.status for outcome in outcomes] == [CheckStatus.SKIPPED]
+    assert client.requested_names == [["example-tools"]]
+    assert client.repository_calls == []
+    assert "Package example-git has a VCS suffix (-git). Skipping." in caplog.text
+
+
+@pytest.mark.parametrize("package_name", ["git", "git-tools", "example-bin", "example-binutils"])
+def test_names_not_ending_in_skipped_suffix_are_checked(
+    package_name: str,
+) -> None:
+    package = make_package(package_name, out_of_date=1700000000)
+    client = FakeClient({package_name: package})
+
+    outcomes = run_checks([package_name], set(), client)  # type: ignore[arg-type]
+
+    assert [outcome.status for outcome in outcomes] == [CheckStatus.ALREADY_FLAGGED]
+    assert client.requested_names == [[package_name]]
+
+
 def fetch_repo_without_nvchecker(package_base: str, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "PKGBUILD").write_text("pkgname=example-package\n", encoding="utf-8")
