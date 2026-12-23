@@ -20,11 +20,31 @@ from flagman.version import is_outdated
 
 logger = logging.getLogger(__name__)
 
+SKIPPED_PACKAGE_SUFFIXES = (
+    "-bzr",
+    "-cvs",
+    "-darcs",
+    "-fossil",
+    "-git",
+    "-hg",
+    "-svn",
+)
+
+
+def skipped_package_suffix(package_name: str) -> str | None:
+    """Return the VCS suffix of a package name, if any."""
+    lowered = package_name.lower()
+    for suffix in SKIPPED_PACKAGE_SUFFIXES:
+        if lowered.endswith(suffix):
+            return suffix
+    return None
+
 
 class CheckStatus(StrEnum):
     """Outcome of checking a single package."""
 
     EXCLUDED = "excluded"
+    SKIPPED = "skipped"
     NOT_FOUND = "not_found"
     ALREADY_FLAGGED = "already_flagged"
     MISSING_NVCHECKER_CONFIG = "missing_nvchecker_config"
@@ -62,6 +82,12 @@ def check_package(
 ) -> CheckOutcome:
     """Check one AUR package and flag it when it is out-of-date."""
     logger.info("Checking %s.", package_name)
+
+    for candidate in (package_name, package.package_base):
+        suffix = skipped_package_suffix(candidate)
+        if suffix is not None:
+            logger.info("Package %s has a VCS suffix (%s). Skipping.", candidate, suffix)
+            return CheckOutcome(package=package_name, status=CheckStatus.SKIPPED)
 
     if package.is_flagged:
         logger.info("Package is already flagged. Skipping.")
@@ -175,6 +201,12 @@ def run_checks(
             outcomes[package_name] = CheckOutcome(
                 package=package_name,
                 status=CheckStatus.EXCLUDED,
+            )
+        elif (suffix := skipped_package_suffix(package_name)) is not None:
+            logger.info("Package %s has a VCS suffix (%s). Skipping.", package_name, suffix)
+            outcomes[package_name] = CheckOutcome(
+                package=package_name,
+                status=CheckStatus.SKIPPED,
             )
         else:
             pending.append(package_name)

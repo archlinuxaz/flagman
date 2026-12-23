@@ -35,8 +35,8 @@ Owned packages are discovered from `AUR_USERNAME`. Optional root-level files:
 - `packages.txt` — additional packages to monitor, one name per line.
 - `exceptions.txt` — packages to skip from both sources.
 
-Both files ignore blank lines and lines starting with `#`; package names may
-contain letters, digits, `@`, `.`, `_`, `+`, and `-`.
+Packages with VCS suffixes (`-git`, `-svn`, `-hg`, `-bzr`, `-cvs`, `-darcs`,
+`-fossil`) are skipped automatically without checking for `.nvchecker.toml`.
 
 ## Inputs and secrets
 
